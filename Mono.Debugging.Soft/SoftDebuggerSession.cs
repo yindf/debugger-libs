@@ -655,10 +655,16 @@ namespace Mono.Debugging.Soft
 			 * for an event that has already happened.
 			 */
 			var initialEventSet = machine.GetNextEventSet (5000);
-			if (initialEventSet != null)
+			if (initialEventSet != null) {
+				DebuggerLoggingService.LogMessage ("Attached VM initial event type: {0}, connected before handling: {1}", initialEventSet [0].EventType, IsConnected);
 				HandleEventSet (initialEventSet);
-			else
+				DebuggerLoggingService.LogMessage ("Attached VM connected after initial event handling: {0}", IsConnected);
+			}
+			if (!IsConnected) {
+				DebuggerLoggingService.LogMessage ("Attached VM is not connected after initial event handling; initializing current runtime state.");
 				HandleAlreadyStartedVM ();
+				DebuggerLoggingService.LogMessage ("Attached VM connected after current runtime initialization: {0}", IsConnected);
+			}
 			
 			eventHandler = new Thread (EventHandler);
 			eventHandler.Name = "SDB Event Handler";
