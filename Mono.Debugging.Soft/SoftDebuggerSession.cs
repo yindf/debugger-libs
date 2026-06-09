@@ -649,13 +649,51 @@ namespace Mono.Debugging.Soft
 
 			started = true;
 			
-			/* Wait for the VMStart event */
-			HandleEventSet (machine.GetNextEventSet ());
+			/*
+			 * A launch/listen connection starts with a VMStart event. Attaching to an
+			 * already-running Unity runtime may not, so do not block forever waiting
+			 * for an event that has already happened.
+			 */
+			var initialEventSet = machine.GetNextEventSet (5000);
+			if (initialEventSet != null) {
+				DebuggerLoggingService.LogMessage ("Attached VM initial event type: {0}, connected before handling: {1}", initialEventSet [0].EventType, IsConnected);
+				HandleEventSet (initialEventSet);
+				DebuggerLoggingService.LogMessage ("Attached VM connected after initial event handling: {0}", IsConnected);
+			}
+			if (!IsConnected) {
+				DebuggerLoggingService.LogMessage ("Attached VM is not connected after initial event handling; initializing current runtime state.");
+				HandleAlreadyStartedVM ();
+				DebuggerLoggingService.LogMessage ("Attached VM connected after current runtime initialization: {0}", IsConnected);
+			}
 			
 			eventHandler = new Thread (EventHandler);
 			eventHandler.Name = "SDB Event Handler";
 			eventHandler.IsBackground = true;
 			eventHandler.Start ();
+		}
+
+		void HandleAlreadyStartedVM ()
+		{
+			DebuggerLoggingService.LogMessage ("Attached VM did not send VMStart; initializing from current runtime state.");
+
+			try {
+				foreach (var asm in vm.RootDomain.GetAssemblies ()) {
+					HandleAssemblyLoaded (asm);
+					RegisterAssembly (asm);
+					UpdateAssemblyFilters (asm);
+				}
+			} catch (Exception ex) {
+				DebuggerLoggingService.LogError ("Error initializing already-started VM state", ex);
+			}
+
+			ThreadMirror thread = null;
+			try {
+				thread = vm.GetThreads ().FirstOrDefault ();
+			} catch (Exception ex) {
+				DebuggerLoggingService.LogError ("Error reading already-started VM threads", ex);
+			}
+
+			OnStarted (thread != null ? new ThreadInfo (0, GetId (thread), GetThreadName (thread), null) : null);
 		}
 		
 		void RegisterUserAssemblies (SoftDebuggerStartInfo dsi)
