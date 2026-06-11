@@ -1433,7 +1433,16 @@ namespace Mono.Debugger.Soft
 			byte[] buf = new byte [HANDSHAKE_STRING.Length];
 			char[] cbuf = new char [buf.Length];
 
-			// FIXME: Add a timeout
+			// Set a handshake timeout so that a stale debugger session (e.g. after
+			// the previous adapter crashed without DAP disconnect) does not block
+			// forever.  Unity accepts the TCP connection but never sends the DWP
+			// handshake string when its internal session is stale, so we need this
+			// receive timeout to fail fast and let the caller retry.
+			try {
+				TransportSetTimeouts (5000, 10000);
+			} catch {
+				// Some transports may not support timeouts; continue without.
+			}
 			int n = Receive (buf, 0, buf.Length);
 			if (n == 0)
 				throw new IOException ("DWP Handshake failed.");
